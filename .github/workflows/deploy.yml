@@ -38,10 +38,26 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Verificar e limpar Root Directory (precisa ser a raiz do repo)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          PROJECT_ID=$(jq -r .projectId .vercel/project.json)
+          API="https://api.vercel.com/v9/projects/$PROJECT_ID?teamId=$VERCEL_ORG_ID"
+          ROOT=$(curl -s -H "Authorization: Bearer $VERCEL_TOKEN" "$API" | jq -r '.rootDirectory')
+          echo "Root directory atual: ${ROOT:-<vazio>}"
+          if [ -n "$ROOT" ] && [ "$ROOT" != "null" ]; then
+            echo "Limpando root directory para permitir api/ na raiz..."
+            curl -s -X PATCH -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+              -d '{"rootDirectory": null}' "$API" | jq -r '"rootDirectory agora: \(.rootDirectory // "<vazio>")"'
+          fi
       - name: Construir artefato de produção
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: vercel build --prod --token="$VERCEL_TOKEN"
+        run: |
+          vercel build --prod --token="$VERCEL_TOKEN"
+          echo "=== Estrutura do build ==="
+          find .vercel/output -type f | sort || true
       - name: Publicar somente após testes aprovados
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
